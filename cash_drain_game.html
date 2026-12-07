@@ -92,7 +92,10 @@ const LEVELS = [
       [4,5],[5,6],[6,7],[7,8],
       [9,10],[10,11],[11,12],[13,4],
       [7,15],[9,14],[11,14],[12,13]
-    ]
+    ],
+    // too large for the exact search: best schedule found offline by a genetic algorithm
+    // (drains at cost 72; beam search reached 92). Not proven optimal.
+    best:[9,11,12,1,2,4,13,5,6,2,4,12,1,10,1,5,2,10,11,12,1,3,13,4,14,5,6,7,8,15]
   }
 ];
 
@@ -188,9 +191,15 @@ function runHeuristic(score){
 }
 
 // exact min-cost schedule to drain (‖C‖₁ < .01): uniform-cost search over firing sequences,
-// states deduped by cash rounded to 1e-6. Returns {h: history} or {why}.
-// ponytail: exponential state space, gives up past MAX_STATES (power law level); an A* lower bound would push it further.
+// states deduped by cash rounded to 1e-6. Returns {h: history, name} or {why}.
+// ponytail: exponential state space, gives up past MAX_STATES; levels that big ship a precomputed `best` instead.
 function optimal(){
+  if(L().best){
+    const c = L().nodes.map(n=>n.cash), h = [{cost:0, l1:norm1(c)}];
+    let cost = 0;
+    for(const i of L().best){ cost += spread(c, i); h.push({cost, l1:norm1(c)}); }
+    return {h, name:'best found (GA)'};
+  }
   const B = L().budget, buckets = Array.from({length:B+1}, ()=>[]);
   const key = c => c.map(v=>Math.round(v*1e6)).join(',');
   const start = {c:L().nodes.map(n=>n.cash), cost:0, prev:null};
@@ -199,7 +208,7 @@ function optimal(){
   for(let cost=0; cost<=B; cost++) for(const s of buckets[cost]){
     if(norm1(s.c) < .01){
       const h = []; for(let p=s; p; p=p.prev) h.unshift({cost:p.cost, l1:norm1(p.c)});
-      return {h};
+      return {h, name:'optimal'};
     }
     if(seen.size > MAX_STATES) return {why:'graph too large to search'};
     s.c.forEach((v,i)=>{
@@ -390,7 +399,7 @@ function renderChart(){
       lev.opt=optimal(); renderChart();
     },30); }
     const o=lev.opt;
-    if(o?.h){ line(o.h,'#9f9',1.2); item('optimal','#9f9',o.h); }
+    if(o?.h){ line(o.h,'#9f9',1.2); item(o.name,'#9f9',o.h); }
     else { leg.append(document.createElement('br')); leg.append(`optimal: ${o ? o.why : 'searching…'}`); }
   }
 
